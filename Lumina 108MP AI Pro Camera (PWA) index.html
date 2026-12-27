@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="si" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Lumina 108MP">
+    <title>Lumina 108MP AI Pro Camera</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans Sinhala & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Sinhala:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans Sinhala', 'sans-serif'],
+                    },
+                    colors: {
+                        oled: '#000000',
+                        accent: '#F5B82E',
+                        accentBlue: '#38BDF8',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            margin: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+            font-family: 'Inter', 'Noto Sans Sinhala', sans-serif;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .glass-bar {
+            background: rgba(12, 12, 14, 0.72);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .glass-panel {
+            background: rgba(10, 10, 12, 0.9);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        input[type="range"].cam-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255, 255, 255, 0.22);
+            height: 3px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"].cam-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #F5B82E;
+            box-shadow: 0 0 10px rgba(245, 184, 46, 0.65);
+            cursor: pointer;
+            border: 2px solid #000;
+        }
+        .shutter-ring {
+            border: 4px solid #ffffff;
+            transition: transform 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .shutter-inner {
+            background: #ffffff;
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .shutter-ring:active .shutter-inner {
+            transform: scale(0.84);
+            background: #F5B82E;
+        }
+        @keyframes focusPulse {
+            0% { transform: translate(-50%, -50%) scale(1.45); opacity: 0; }
+            25% { transform: translate(-50%, -50%) scale(0.95); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.0); opacity: 0.78; }
+        }
+        .focus-animate {
+            animation: focusPulse 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes shutterFlash {
+            0% { opacity: 0.95; }
+            100% { opacity: 0; }
+        }
+        .flash-active {
+            animation: shutterFlash 0.28s ease-out forwards;
+        }
+        .grid-overlay line {
+            stroke: rgba(255, 255, 255, 0.35);
+            stroke-width: 1;
+        }
+        #bokehOverlay {
+            pointer-events: none;
+            transition: backdrop-filter 0.25s ease, opacity 0.25s ease;
+        }
+    </style>
+</head>
+<body class="bg-black text-white h-[100dvh] w-screen flex flex-col justify-between relative overflow-hidden">
+
+    <!-- Shutter Flash Overlay -->
+    <div id="shutterFlash" class="pointer-events-none fixed inset-0 bg-white opacity-0 z-[100]"></div>
+
+    <!-- Timer Countdown Overlay -->
+    <div id="timerOverlay" class="hidden pointer-events-none fixed inset-0 z-[90] flex items-center justify-center bg-black/35">
+        <span id="timerNumber" class="text-8xl font-extrabold text-accent drop-shadow-[0_0_25px_rgba(245,184,46,0.85)]">3</span>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-full glass-bar text-xs font-semibold text-white tracking-wide opacity-0 transition-opacity duration-300 flex items-center gap-2 shadow-2xl whitespace-nowrap">
+        <i class="ph-fill ph-sparkle text-accent text-sm"></i>
+        <span id="toastText">AI Scene Optimized</span>
+    </div>
+
+    <!-- ==================== 1. TOP CONTROL BAR ==================== -->
+    <header class="z-30 px-3 pt-2 pb-1.5 flex flex-col gap-1.5 bg-gradient-to-b from-black/95 via-black/75 to-transparent">
+        <!-- Row 1: PWA Brand, Network Status & Prominent Install Button -->
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg">
+                    <i class="ph-fill ph-aperture text-black text-lg"></i>
+                </div>
+                <div class="leading-tight">
+                    <div class="text-xs font-extrabold tracking-wide text-white flex items-center gap-1.5">
+                        <span>Lumina 108MP</span>
+                        <span id="netStatusBadge" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Online
+                        </span>
+                    </div>
+                    <div class="text-[9px] text-white/55">AI Pro කැමරා PWA</div>
+                </div>
+            </div>
+
+            <!-- Prominent Install App Button -->
+            <button id="installAppBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-accent hover:bg-amber-400 text-black text-[11px] font-extrabold shadow-[0_0_16px_rgba(245,184,46,0.45)] active:scale-95 transition cursor-pointer shrink-0">
+                <i class="ph-bold ph-download-simple text-sm"></i>
+                <span>ඇප් එක ස්ථාපනය කරන්න</span>
+            </button>
+        </div>
+
+        <!-- Row 2: Camera Quick Controls -->
+        <div class="flex items-center justify-between">
+            <!-- Left: Flash, HDR, RAW, AI -->
+            <div class="flex items-center gap-1.5">
+                <button id="flashBtn" class="glass-bar w-8 h-8 rounded-full flex items-center justify-center text-white/90 hover:text-accent active:scale-90 transition" title="Flash">
+                    <i id="flashIcon" class="ph ph-lightning-slash text-base"></i>
+                </button>
+                <button id="hdrBtn" class="glass-bar h-8 px-2 rounded-full flex items-center text-[10px] font-bold tracking-wider border border-accent/50 text-accent active:scale-95 transition">
+                    HDR
+                </button>
+                <button id="rawBtn" class="glass-bar h-8 px-2 rounded-full flex items-center text-[10px] font-bold tracking-wider text-white/60 active:scale-95 transition">
+                    RAW
+                </button>
+                <button id="aiBtn" class="glass-bar h-8 px-2 rounded-full flex items-center gap-0.5 text-[10px] font-bold tracking-wider border border-accentBlue/50 text-accentBlue active:scale-95 transition">
+                    <i class="ph-fill ph-sparkle text-[10px]"></i> AI
+                </button>
+            </div>
+
+            <!-- Center: Resolution Pill -->
+            <button id="resBadge" class="glass-bar px-2.5 py-1 rounded-full flex items-center gap-1.5 text-[10px] font-bold tracking-widest uppercase border border-white/15">
+                <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
+                <span id="resBadgeText">108MP • 4:3</span>
+            </button>
+
+            <!-- Right: Timer, Grid, Settings -->
+            <div class="flex items-center gap-1.5">
+                <button id="timerBtn" class="glass-bar w-8 h-8 rounded-full flex items-center justify-center text-white/90 active:scale-90 transition relative">
+                    <i class="ph ph-timer text-base"></i>
+                    <span id="timerBadge" class="hidden absolute -bottom-0.5 -right-0.5 bg-accent text-black text-[8px] font-extrabold px-1 rounded-full">3s</span>
+                </button>
+                <button id="gridBtn" class="glass-bar w-8 h-8 rounded-full flex items-center justify-center text-white/90 active:scale-90 transition">
+                    <i class="ph ph-grid-four text-base"></i>
+                </button>
+                <button id="aiPanelToggleBtn" class="glass-bar w-8 h-8 rounded-full flex items-center justify-center text-white/90 active:scale-90 transition">
+                    <i class="ph ph-sliders-horizontal text-base"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 2. LIVE VIEWFINDER ==================== -->
+    <main id="viewfinderWrapper" class="relative flex-1 w-full flex items-center justify-center overflow-hidden bg-black">
+        <div id="viewfinderFrame" class="relative w-full h-full max-w-full max-h-full overflow-hidden flex items-center justify-center bg-zinc-950 transition-all duration-300">
+            
+            <!-- Real WebRTC Camera Video -->
+            <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover origin-center transition-transform duration-150"></video>
+            
+            <!-- Fallback Animated Demo Canvas -->
+            <canvas id="demoCanvas" class="hidden w-full h-full object-cover origin-center transition-transform duration-150"></canvas>
+
+            <!-- DSLR Portrait Bokeh Blur Overlay -->
+            <div id="bokehOverlay" class="absolute inset-0 opacity-0" style="backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); mask-image: radial-gradient(circle at 50% 48%, transparent 26%, black 68%); -webkit-mask-image: radial-gradient(circle at 50% 48%, transparent 26%, black 68%);"></div>
+
+            <!-- Subtle Vignette -->
+            <div class="pointer-events-none absolute inset-0 opacity-25" style="background: radial-gradient(circle, transparent 55%, rgba(0,0,0,0.85) 100%);"></div>
+
+            <!-- Grid Overlays -->
+            <svg id="gridSvg" class="pointer-events-none absolute inset-0 w-full h-full grid-overlay hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <g id="gridThirds">
+                    <line x1="33.33" y1="0" x2="33.33" y2="100" />
+                    <line x1="66.66" y1="0" x2="66.66" y2="100" />
+                    <line x1="0" y1="33.33" x2="100" y2="33.33" />
+                    <line x1="0" y1="66.66" x2="100" y2="66.66" />
+                </g>
+                <g id="gridGolden" class="hidden">
+                    <line x1="38.2" y1="0" x2="38.2" y2="100" />
+                    <line x1="61.8" y1="0" x2="61.8" y2="100" />
+                    <line x1="0" y1="38.2" x2="100" y2="38.2" />
+                    <line x1="0" y1="61.8" x2="100" y2="61.8" />
+                </g>
+            </svg>
+
+            <!-- Horizon Level Indicator -->
+            <div id="levelIndicator" class="pointer-events-none hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-36 h-1 flex items-center justify-between">
+                <span class="w-10 h-[1.5px] bg-accent/80 shadow"></span>
+                <span class="w-2.5 h-2.5 rounded-full border border-accent"></span>
+                <span class="w-10 h-[1.5px] bg-accent/80 shadow"></span>
+            </div>
+
+            <!-- Real-time RGB / Luma Histogram Canvas -->
+            <div id="histogramBox" class="pointer-events-none absolute top-3 left-3 glass-bar rounded-lg p-1.5 w-28 h-14 flex flex-col justify-between z-20">
+                <div class="flex justify-between items-center text-[8px] font-bold tracking-wider text-white/60">
+                    <span>RGB / LUMA</span>
+                    <span class="flex gap-0.5"><i class="w-1.5 h-1.5 rounded-full bg-red-500"></i><i class="w-1.5 h-1.5 rounded-full bg-green-500"></i><i class="w-1.5 h-1.5 rounded-full bg-blue-500"></i></span>
+                </div>
+                <canvas id="histogramCanvas" width="100" height="34" class="w-full h-9"></canvas>
+            </div>
+
+            <!-- AI Scene Optimizer Live Badge -->
+            <button id="aiSceneBadge" class="absolute top-3 right-3 glass-bar px-2.5 py-1 rounded-full flex items-center gap-1.5 text-[10px] font-semibold text-white/95 z-20 border border-accentBlue/40 active:scale-95 transition">
+                <i id="aiSceneIcon" class="ph-fill ph-mountains text-accentBlue text-xs"></i>
+                <span id="aiSceneText">AI භූ දර්ශන</span>
+            </button>
+
+            <!-- Live Camera Telemetry Strip -->
+            <div class="pointer-events-none absolute bottom-14 left-1/2 -translate-x-1/2 glass-bar px-3 py-1 rounded-full flex items-center gap-3 text-[10px] font-mono text-white/80 z-20">
+                <span>ISO <b id="hudIso" class="text-white">100</b></span>
+                <span>S <b id="hudShutter" class="text-white">1/250s</b></span>
+                <span>EV <b id="hudEv" class="text-accent">0.0</b></span>
+                <span>f/<b id="hudAperture" class="text-white">1.8</b></span>
+            </div>
+
+            <!-- Tap-to-Focus Reticle -->
+            <div id="focusReticle" class="hidden absolute z-30 pointer-events-auto" style="left: 50%; top: 50%;">
+                <div class="w-16 h-16 border-2 border-accent rounded-lg relative shadow-[0_0_12px_rgba(245,184,46,0.5)]">
+                    <span class="absolute top-1/2 -left-1 w-2 h-[2px] bg-accent"></span>
+                    <span class="absolute top-1/2 -right-1 w-2 h-[2px] bg-accent"></span>
+                    <span class="absolute -top-1 left-1/2 w-[2px] h-2 bg-accent"></span>
+                    <span class="absolute -bottom-1 left-1/2 w-[2px] h-2 bg-accent"></span>
+                    <div class="absolute -right-8 top-0 h-full flex flex-col items-center justify-center gap-1">
+                        <i class="ph-fill ph-sun text-accent text-xs drop-shadow"></i>
+                        <input id="quickEvSlider" type="range" min="-3" max="3" step="0.2" value="0" class="w-14 -rotate-90 cam-slider">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Portrait Aperture Control Bar -->
+            <div id="portraitApertureBar" class="hidden absolute bottom-24 left-1/2 -translate-x-1/2 z-20 glass-bar px-3 py-1.5 rounded-full flex items-center gap-2.5 w-60">
+                <i class="ph ph-aperture text-accent text-base"></i>
+                <input id="apertureSlider" type="range" min="1.4" max="16" step="0.2" value="2.0" class="cam-slider flex-1">
+                <span id="apertureVal" class="text-[11px] font-bold text-accent font-mono w-9 text-right">f/2.0</span>
+            </div>
+
+            <!-- Zoom Preset Pills -->
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 glass-bar p-1 rounded-full">
+                <button data-zoom="1" class="zoom-btn w-8 h-7 rounded-full text-[11px] font-bold bg-accent text-black transition">1x</button>
+                <button data-zoom="2" class="zoom-btn w-8 h-7 rounded-full text-[11px] font-bold text-white/80 hover:text-white transition">2x</button>
+                <button data-zoom="3" class="zoom-btn w-8 h-7 rounded-full text-[11px] font-bold text-white/80 hover:text-white transition">3x</button>
+                <button data-zoom="10" class="zoom-btn w-8 h-7 rounded-full text-[11px] font-bold text-white/80 hover:text-white transition">10x</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== 3. DRAWERS ==================== -->
+    <!-- Pro Manual Controls Drawer -->
+    <section id="proDrawer" class="hidden z-30 glass-panel px-4 py-3 space-y-2.5">
+        <div class="flex items-center justify-between text-[11px] font-bold text-white/70">
+            <span class="flex items-center gap-1.5"><i class="ph-fill ph-sliders text-accent"></i> ප්‍රෝ මැනුවල් පාලනය (Pro Manual)</span>
+            <button id="proResetBtn" class="text-accent text-[10px] hover:underline">Reset</button>
+        </div>
+        <div class="grid grid-cols-2 gap-x-4 gap-y-2.5">
+            <div>
+                <div class="flex justify-between text-[10px] font-semibold mb-1">
+                    <span class="text-white/60">ISO</span>
+                    <span id="isoVal" class="text-accent font-mono">100</span>
+                </div>
+                <input id="isoSlider" type="range" min="50" max="3200" step="50" value="100" class="cam-slider w-full">
+            </div>
+            <div>
+                <div class="flex justify-between text-[10px] font-semibold mb-1">
+                    <span class="text-white/60">SHUTTER</span>
+                    <span id="shutterVal" class="text-accent font-mono">1/250s</span>
+                </div>
+                <input id="shutterSlider" type="range" min="0" max="8" step="1" value="5" class="cam-slider w-full">
+            </div>
+            <div>
+                <div class="flex justify-between text-[10px] font-semibold mb-1">
+                    <span class="text-white/60">EV (ආලෝකය)</span>
+                    <span id="evVal" class="text-accent font-mono">0.0</span>
+                </div>
+                <input id="evSlider" type="range" min="-3" max="3" step="0.2" value="0" class="cam-slider w-full">
+            </div>
+            <div>
+                <div class="flex justify-between text-[10px] font-semibold mb-1">
+                    <span class="text-white/60">FOCUS (නාභිගතය)</span>
+                    <span id="focusVal" class="text-accent font-mono">Auto</span>
+                </div>
+                <input id="focusSlider" type="range" min="0" max="100" step="1" value="50" class="cam-slider w-full">
+            </div>
+        </div>
+        <div class="pt-1 border-t border-white/10">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="text-[10px] font-semibold text-white/60">WB (ශ්වේත තුල්‍යතාව): <b id="wbVal" class="text-accent font-mono">Auto (5500K)</b></span>
+                <div class="flex gap-1">
+                    <button data-wb="5500" class="wb-btn px-1.5 py-0.5 rounded bg-accent text-black text-[9px] font-bold">Auto</button>
+                    <button data-wb="5200" class="wb-btn px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-semibold">Day</button>
+                    <button data-wb="6500" class="wb-btn px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-semibold">Cloudy</button>
+                    <button data-wb="3200" class="wb-btn px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-semibold">Tungsten</button>
+                </div>
+            </div>
+            <input id="wbSlider" type="range" min="2500" max="8500" step="100" value="5500" class="cam-slider w-full">
+        </div>
+    </section>
+
+    <!-- AI Settings & Aspect Ratio Drawer -->
+    <section id="aiDrawer" class="hidden z-30 glass-panel px-4 py-3 space-y-3">
+        <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                <i class="ph-fill ph-sparkle text-accentBlue"></i> AI විශේෂාංග & සැකසුම්
+            </span>
+            <button id="closeAiDrawer" class="text-white/60 hover:text-white"><i class="ph ph-x text-lg"></i></button>
+        </div>
+        <div class="flex items-center justify-between">
+            <span class="text-[11px] text-white/70 font-medium">දර්ශන අනුපාතය (Ratio)</span>
+            <div class="flex gap-1.5">
+                <button data-ratio="4:3" class="ratio-btn px-2.5 py-1 rounded-lg bg-accent text-black text-[10px] font-bold">4:3</button>
+                <button data-ratio="16:9" class="ratio-btn px-2.5 py-1 rounded-lg bg-white/10 text-white text-[10px] font-semibold">16:9</button>
+                <button data-ratio="1:1" class="ratio-btn px-2.5 py-1 rounded-lg bg-white/10 text-white text-[10px] font-semibold">1:1</button>
+                <button data-ratio="full" class="ratio-btn px-2.5 py-1 rounded-lg bg-white/10 text-white text-[10px] font-semibold">Full</button>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <label class="flex items-center justify-between bg-white/5 px-3 py-2 rounded-xl border border-white/10">
+                <span>AI Bokeh</span>
+                <input id="toggleBokeh" type="checkbox" class="accent-amber-400 w-4 h-4">
+            </label>
+            <label class="flex items-center justify-between bg-white/5 px-3 py-2 rounded-xl border border-white/10">
+                <span>Histogram</span>
+                <input id="toggleHistogram" type="checkbox" checked class="accent-amber-400 w-4 h-4">
+            </label>
+        </div>
+    </section>
+
+    <!-- ==================== 4. BOTTOM MODES & SHUTTER BAR ==================== -->
+    <footer class="z-30 bg-black pb-4 pt-2 flex flex-col gap-3">
+        <div class="flex items-center justify-start sm:justify-center gap-5 px-5 overflow-x-auto no-scrollbar text-[12px] font-semibold tracking-wide">
+            <button data-mode="night" class="mode-btn whitespace-nowrap text-white/50 hover:text-white transition pb-1">රාත්‍රී AI</button>
+            <button data-mode="portrait" class="mode-btn whitespace-nowrap text-white/50 hover:text-white transition pb-1">පෝට්රේට්</button>
+            <button data-mode="auto" class="mode-btn whitespace-nowrap text-accent font-bold border-b-2 border-accent pb-1">AI Auto</button>
+            <button data-mode="108mp" class="mode-btn whitespace-nowrap text-white/50 hover:text-white transition pb-1">108MP</button>
+            <button data-mode="pro" class="mode-btn whitespace-nowrap text-white/50 hover:text-white transition pb-1">ප්‍රෝ (Pro)</button>
+            <button data-mode="macro" class="mode-btn whitespace-nowrap text-white/50 hover:text-white transition pb-1">මැක්‍රෝ</button>
+        </div>
+
+        <div class="px-8 flex items-center justify-between max-w-md mx-auto w-full">
+            <button id="openGalleryBtn" class="relative w-12 h-12 rounded-xl overflow-hidden border-2 border-white/30 bg-zinc-900 flex items-center justify-center active:scale-90 transition shadow-lg">
+                <img id="galleryThumb" src="" alt="" class="hidden w-full h-full object-cover">
+                <i id="galleryThumbIcon" class="ph ph-images text-white/60 text-xl"></i>
+            </button>
+
+            <button id="shutterBtn" class="shutter-ring w-[72px] h-[72px] rounded-full p-1.5 flex items-center justify-center cursor-pointer shadow-[0_0_25px_rgba(255,255,255,0.2)]">
+                <div class="shutter-inner w-full h-full rounded-full"></div>
+            </button>
+
+            <button id="switchCamBtn" class="w-12 h-12 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-white active:rotate-180 transition-transform duration-300">
+                <i class="ph ph-camera-rotate text-2xl"></i>
+            </button>
+        </div>
+    </footer>
+
+    <!-- ==================== 5. PWA INSTALL & APK GUIDE MODAL ==================== -->
+    <div id="installModal" class="hidden fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-zinc-950 border border-white/15 rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-start justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg">
+                        <i class="ph-fill ph-aperture text-black text-2xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-extrabold text-white">ඇප් එක ස්ථාපනය කරන්න</h3>
+                        <p class="text-[11px] text-white/60">Lumina 108MP AI Pro Camera (PWA)</p>
+                    </div>
+                </div>
+                <button id="closeInstallModal" class="text-white/60 hover:text-white p-1">
+                    <i class="ph ph-x text-xl"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-xs text-white/85 leading-relaxed">
+                <!-- Method 1 -->
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5 space-y-1.5">
+                    <div class="font-bold text-accent flex items-center gap-1.5">
+                        <i class="ph-fill ph-google-chrome-logo text-base"></i>
+                        1. Chrome හරහා කෙළින්ම Install කරගන්න
+                    </div>
+                    <ol class="list-decimal list-inside space-y-1 text-white/75 text-[11px]">
+                        <li>ඔබේ දුරකථනයේ <b>Google Chrome</b> බ්‍රව්සරයෙන් මෙම පිටුව විවෘත කරන්න.</li>
+                        <li>ඉහළ දකුණු කෙළවරේ ඇති <b>තිත් 3 (⋮)</b> මත ක්ලික් කරන්න.</li>
+                        <li><b>"Install app"</b> හෝ <b>"Add to Home screen"</b> යන්න තෝරන්න.</li>
+                        <li>එවිට මෙය සාමාන්‍ය Android app එකක් මෙන් Home Screen එකට එකතු වේ.</li>
+                    </ol>
+                </div>
+
+                <!-- Method 2 -->
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5 space-y-1.5">
+                    <div class="font-bold text-accentBlue flex items-center gap-1.5">
+                        <i class="ph-fill ph-android-logo text-base"></i>
+                        2. සැබෑ Android APK ගොනුවක් සාදා ගැනීම
+                    </div>
+                    <ol class="list-decimal list-inside space-y-1 text-white/75 text-[11px]">
+                        <li>මෙම HTML ගොනුව <b>Netlify Drop</b> හෝ <b>GitHub Pages</b> වෙත upload කර URL එකක් ලබා ගන්න.</li>
+                        <li><b>pwabuilder.com</b> වෙබ් අඩවියට ගොස් එම URL එක ඇතුළත් කරන්න.</li>
+                        <li><b>Android (APK)</b> තෝරා Download කර දුරකථනයේ Install කරගන්න.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <button id="installModalOkBtn" class="w-full py-2.5 rounded-xl bg-accent text-black font-extrabold text-sm active:scale-95 transition">
+                තේරුණා (හරි)
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 6. GALLERY & AI EDITOR MODAL ==================== -->
+    <div id="galleryModal" class="hidden fixed inset-0 z-[80] bg-black flex flex-col">
+        <div class="px-4 py-3 flex items-center justify-between border-b border-white/10 bg-zinc-950">
+            <button id="closeGalleryBtn" class="flex items-center gap-1.5 text-sm font-semibold text-white/90 hover:text-accent">
+                <i class="ph ph-arrow-left text-xl"></i> කැමරාවට
+            </button>
+            <h2 class="text-sm font-bold tracking-wide text-accent">ගැලරිය & AI සංස්කාරකය</h2>
+            <button id="downloadPhotoBtn" class="bg-accent text-black px-3 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1 active:scale-95 transition">
+                <i class="ph ph-download-simple text-sm"></i> PNG බාගන්න
+            </button>
+        </div>
+
+        <div class="flex-1 relative flex items-center justify-center bg-black overflow-hidden p-3">
+            <canvas id="editorCanvas" class="max-w-full max-h-full rounded-xl shadow-2xl border border-white/10"></canvas>
+            <div id="noPhotosMsg" class="text-center text-white/50 space-y-2">
+                <i class="ph ph-camera text-5xl"></i>
+                <p class="text-sm">තවමත් ඡායාරූප ගෙන නොමැත.<br>පළමු 108MP ඡායාරූපය ගන්න!</p>
+            </div>
+        </div>
+
+        <div id="exifBar" class="hidden px-4 py-2 bg-zinc-900/90 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-white/80">
+            <span id="exifRes" class="text-accent font-bold">108MP • 12000×9000</span>
+            <span id="exifParams">ISO 100 | 1/250s | f/1.8 | 24mm</span>
+            <span id="exifTag" class="bg-accentBlue/20 text-accentBlue px-2 py-0.5 rounded-full">AI HDR</span>
+        </div>
+
+        <div id="editorControls" class="hidden bg-zinc-950 px-4 py-3 border-t border-white/10 space-y-3">
+            <div class="flex items-center justify-around gap-2">
+                <button id="aiEnhanceBtn" class="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-bold flex items-center justify-center gap-1 text-accentBlue active:scale-95 transition">
+                    <i class="ph-fill ph-sparkle"></i> AI Enhance
+                </button>
+                <button id="aiRestoreBtn" class="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-bold flex items-center justify-center gap-1 text-accent active:scale-95 transition">
+                    <i class="ph-fill ph-magic-wand"></i> Restore
+                </button>
+                <button id="aiColorizeBtn" class="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-bold flex items-center justify-center gap-1 text-emerald-400 active:scale-95 transition">
+                    <i class="ph-fill ph-palette"></i> Colorize
+                </button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[10px]">
+                <div>
+                    <div class="flex justify-between mb-1"><span class="text-white/60">Brightness</span><span id="edBrightVal">100%</span></div>
+                    <input id="edBright" type="range" min="50" max="160" value="100" class="cam-slider w-full">
+                </div>
+                <div>
+                    <div class="flex justify-between mb-1"><span class="text-white/60">Contrast</span><span id="edContrastVal">100%</span></div>
+                    <input id="edContrast" type="range" min="50" max="170" value="100" class="cam-slider w-full">
+                </div>
+                <div>
+                    <div class="flex justify-between mb-1"><span class="text-white/60">Saturate</span><span id="edSatVal">100%</span></div>
+                    <input id="edSat" type="range" min="0" max="200" value="100" class="cam-slider w-full">
+                </div>
+                <div>
+                    <div class="flex justify-between mb-1"><span class="text-white/60">Warmth</span><span id="edWarmVal">0%</span></div>
+                    <input id="edWarm" type="range" min="0" max="80" value="0" class="cam-slider w-full">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==================== 1. PWA MANIFEST & SERVICE WORKER ====================
+         */
+        function createIconDataUrl(size) {
+            const c = document.createElement('canvas');
+            c.width = size; c.height = size;
+            const ctx = c.getContext('2d');
+            // Background rounded rect
+            const grad = ctx.createLinearGradient(0, 0, size, size);
+            grad.addColorStop(0, '#F5B82E');
+            grad.addColorStop(1, '#EA580C');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(0, 0, size, size, size * 0.22);
+            ctx.fill();
+            // Outer lens ring
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = size * 0.08;
+            ctx.beginPath();
+            ctx.arc(size/2, size/2, size * 0.28, 0, Math.PI * 2);
+            ctx.stroke();
+            // Inner aperture dot
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(size/2, size/2, size * 0.12, 0, Math.PI * 2);
+            ctx.fill();
+            // Highlight reflection
+            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+            ctx.beginPath();
+            ctx.arc(size * 0.44, size * 0.43, size * 0.04, 0, Math.PI * 2);
+            ctx.fill();
+            return c.toDataURL('image/png');
+        }
+
+        function initPWA() {
+            // Dynamic Manifest via Blob URL
+            const icon192 = createIconDataUrl(192);
+            const icon512 = createIconDataUrl(512);
+            const manifest = {
+                name: "Lumina 108MP AI Pro Camera",
+                short_name: "Lumina 108MP",
+                description: "Android 108MP කැමරා සඳහා සැකසූ AI Pro කැමරා යෙදුම",
+                start_url: ".",
+                display: "standalone",
+                orientation: "portrait",
+                background_color: "#000000",
+                theme_color: "#000000",
+                icons: [
+                    { src: icon192, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+                    { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+                ]
+            };
+            const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+            const manifestUrl = URL.createObjectURL(manifestBlob);
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = manifestUrl;
+            document.head.appendChild(link);
+
+            // Apple Touch Icon
+            const appleIcon = document.createElement('link');
+            appleIcon.rel = 'apple-touch-icon';
+            appleIcon.href = icon192;
+            document.head.appendChild(appleIcon);
+
+            // Dynamic Service Worker registration (graceful fallback)
+            if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+                const swCode = `
+                    const CACHE_NAME = 'lumina-108mp-v1';
+                    self.addEventListener('install', (e) => {
+                        self.skipWaiting();
+                    });
+                    self.addEventListener('activate', (e) => {
+                        e.waitUntil(clients.claim());
+                    });
+                    self.addEventListener('fetch', (e) => {
+                        e.respondWith(
+                            caches.match(e.request).then(res => res || fetch(e.request).catch(() => res))
+                        );
+                    });
+                `;
+                try {
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    const swUrl = URL.createObjectURL(swBlob);
+                    navigator.serviceWorker.register(swUrl).catch(() => {});
+                } catch (err) {}
+            }
+        }
+
+        // Online / Offline status indicator
+        function updateNetworkBadge() {
+            const badge = document.getElementById('netStatusBadge');
+            if (navigator.onLine) {
+                badge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Online';
+            } else {
+                badge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30';
+                badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Offline';
+            }
+        }
+        window.addEventListener('online', updateNetworkBadge);
+        window.addEventListener('offline', updateNetworkBadge);
+
+        // Native PWA Install Prompt Handler
+        let deferredPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            showToast('ඇප් එක ස්ථාපනය කිරීමට සූදානම්!');
+        });
+
+        document.getElementById('installAppBtn').addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    showToast('Lumina 108MP ස්ථාපනය වෙමින් පවතී...');
+                }
+                deferredPrompt = null;
+            } else {
+                document.getElementById('installModal').classList.remove('hidden');
+            }
+        });
+        document.getElementById('closeInstallModal').addEventListener('click', () => {
+            document.getElementById('installModal').classList.add('hidden');
+        });
+        document.getElementById('installModalOkBtn').addEventListener('click', () => {
+            document.getElementById('installModal').classList.add('hidden');
+        });
+
+        /**
+         * ==================== 2. CAMERA ENGINE & STATE ====================
+         */
+        const state = {
+            mode: 'auto',
+            zoom: 1,
+            facingMode: 'environment',
+            useDemo: false,
+            stream: null,
+            flashMode: 0,
+            hdrOn: true,
+            rawOn: false,
+            aiOn: true,
+            timerSec: 0,
+            gridMode: 0,
+            ratio: '4:3',
+            iso: 100,
+            shutterIdx: 5,
+            ev: 0,
+            wb: 5500,
+            focus: 50,
+            aperture: 2.0,
+            bokehManual: false,
+            histogramOn: true,
+            photos: [],
+            activePhotoIndex: -1,
+            editorFilters: { brightness: 100, contrast: 100, saturate: 100, warmth: 0 }
+        };
+
+        const shutterSpeeds = ['30s', '10s', '2s', '1/15s', '1/60s', '1/250s', '1/1000s', '1/2000s', '1/4000s'];
+        const aiScenes = [
+            { name: 'AI භූ දර්ශන', icon: 'ph-mountains', contrast: 1.08, saturate: 1.15 },
+            { name: 'AI පෝට්රේට්', icon: 'ph-user-focus', contrast: 1.03, saturate: 1.05 },
+            { name: 'AI ආහාර', icon: 'ph-bowl-food', contrast: 1.12, saturate: 1.25 },
+            { name: 'AI මැක්‍රෝ', icon: 'ph-flower-lotus', contrast: 1.1, saturate: 1.18 },
+            { name: 'AI රාත්‍රී', icon: 'ph-moon-stars', contrast: 1.1, saturate: 1.08 }
+        ];
+        let currentSceneIdx = 0;
+
+        const video = document.getElementById('cameraVideo');
+        const demoCanvas = document.getElementById('demoCanvas');
+        const demoCtx = demoCanvas.getContext('2d');
+        const histCanvas = document.getElementById('histogramCanvas');
+        const histCtx = histCanvas.getContext('2d');
+        const bokehOverlay = document.getElementById('bokehOverlay');
+        const viewfinderFrame = document.getElementById('viewfinderFrame');
+        const focusReticle = document.getElementById('focusReticle');
+        const toastEl = document.getElementById('toast');
+        const toastText = document.getElementById('toastText');
+
+        function playShutterSound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(190, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(42, ctx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.35, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.09);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.1);
+            } catch (e) {}
+        }
+
+        function showToast(msg) {
+            toastText.textContent = msg;
+            toastEl.style.opacity = '1';
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 2200);
+        }
+
+        async function startCamera() {
+            if (state.stream) {
+                state.stream.getTracks().forEach(t => t.stop());
+            }
+            try {
+                const constraints = {
+                    video: {
+                        facingMode: state.facingMode,
+                        width: { ideal: 4096 },
+                        height: { ideal: 3072 }
+                    },
+                    audio: false
+                };
+                state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = state.stream;
+                video.classList.remove('hidden');
+                demoCanvas.classList.add('hidden');
+                state.useDemo = false;
+                showToast('108MP Pro කැමරා සංවේදකය සක්‍රීයයි');
+            } catch (err) {
+                state.useDemo = true;
+                video.classList.add('hidden');
+                demoCanvas.classList.remove('hidden');
+                showToast('Demo Viewfinder මාදිලිය සක්‍රීයයි');
+            }
+        }
+
+        let demoFrame = 0;
+        function drawDemoViewfinder() {
+            if (!state.useDemo) return;
+            const w = demoCanvas.width = 720;
+            const h = demoCanvas.height = 960;
+            demoFrame += 0.015;
+
+            const grad = demoCtx.createLinearGradient(0, 0, 0, h);
+            if (state.mode === 'night') {
+                grad.addColorStop(0, '#04091e');
+                grad.addColorStop(0.55, '#0f2547');
+                grad.addColorStop(1, '#1a1c2e');
+            } else {
+                grad.addColorStop(0, '#0f2027');
+                grad.addColorStop(0.45, '#2c5364');
+                grad.addColorStop(0.75, '#e67e22');
+                grad.addColorStop(1, '#f39c12');
+            }
+            demoCtx.fillStyle = grad;
+            demoCtx.fillRect(0, 0, w, h);
+
+            const sunY = state.mode === 'night' ? h * 0.25 : h * 0.45 + Math.sin(demoFrame * 0.5) * 8;
+            const sunGrad = demoCtx.createRadialGradient(w * 0.5, sunY, 15, w * 0.5, sunY, 150);
+            if (state.mode === 'night') {
+                sunGrad.addColorStop(0, 'rgba(220,235,255,0.95)');
+                sunGrad.addColorStop(0.3, 'rgba(120,160,255,0.35)');
+                sunGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            } else {
+                sunGrad.addColorStop(0, 'rgba(255,245,200,1)');
+                sunGrad.addColorStop(0.35, 'rgba(255,160,50,0.45)');
+                sunGrad.addColorStop(1, 'rgba(255,120,0,0)');
+            }
+            demoCtx.fillStyle = sunGrad;
+            demoCtx.beginPath();
+            demoCtx.arc(w * 0.5, sunY, 150, 0, Math.PI * 2);
+            demoCtx.fill();
+
+            demoCtx.fillStyle = state.mode === 'night' ? '#0a1224' : '#1b2631';
+            demoCtx.beginPath();
+            demoCtx.moveTo(0, h);
+            demoCtx.lineTo(0, h * 0.62);
+            demoCtx.lineTo(w * 0.28, h * 0.48);
+            demoCtx.lineTo(w * 0.58, h * 0.65);
+            demoCtx.lineTo(w * 0.85, h * 0.46);
+            demoCtx.lineTo(w, h * 0.58);
+            demoCtx.lineTo(w, h);
+            demoCtx.fill();
+
+            demoCtx.fillStyle = state.mode === 'night' ? '#050811' : '#0e1318';
+            demoCtx.beginPath();
+            demoCtx.moveTo(0, h);
+            demoCtx.lineTo(0, h * 0.78);
+            demoCtx.quadraticCurveTo(w * 0.5, h * 0.68, w, h * 0.82);
+            demoCtx.lineTo(w, h);
+            demoCtx.fill();
+
+            for (let i = 0; i < 8; i++) {
+                const bx = (Math.sin(demoFrame * 0.6 + i * 2) * 0.4 + 0.5) * w;
+                const by = (Math.cos(demoFrame * 0.4 + i * 1.5) * 0.35 + 0.45) * h;
+                demoCtx.fillStyle = state.mode === 'night' ? 'rgba(135,206,250,0.18)' : 'rgba(255,220,140,0.18)';
+                demoCtx.beginPath();
+                demoCtx.arc(bx, by, 12 + (i % 3) * 10, 0, Math.PI * 2);
+                demoCtx.fill();
+            }
+        }
+
+        function getActiveFilterString() {
+            let bright = 1 + (state.ev * 0.14);
+            let contrast = 1;
+            let saturate = 1;
+            let sepia = 0;
+
+            if (state.mode === 'night') { bright += 0.25; contrast += 0.08; }
+            else if (state.mode === '108mp') { contrast += 0.06; saturate += 0.08; }
+            else if (state.mode === 'macro') { contrast += 0.1; saturate += 0.15; }
+
+            if (state.hdrOn) { contrast += 0.08; saturate += 0.08; }
+            if (state.rawOn) { contrast *= 0.94; saturate *= 0.92; }
+
+            if (state.aiOn) {
+                const sc = aiScenes[currentSceneIdx];
+                contrast *= sc.contrast;
+                saturate *= sc.saturate;
+            }
+            if (state.wb > 5500) sepia = Math.min(0.28, (state.wb - 5500) / 10000);
+
+            let blurPx = 0;
+            if (state.mode === 'pro' && Math.abs(state.focus - 50) > 12) {
+                blurPx = (Math.abs(state.focus - 50) - 12) * 0.04;
+            }
+            return `brightness(${bright.toFixed(2)}) contrast(${contrast.toFixed(2)}) saturate(${saturate.toFixed(2)}) sepia(${sepia.toFixed(2)}) blur(${blurPx.toFixed(1)}px)`;
+        }
+
+        function applyViewfinderStyles() {
+            const filterStr = getActiveFilterString();
+            const transformStr = `scale(${state.zoom})`;
+            video.style.filter = filterStr;
+            video.style.transform = transformStr;
+            demoCanvas.style.filter = filterStr;
+            demoCanvas.style.transform = transformStr;
+
+            const showBokeh = (state.mode === 'portrait' || state.bokehManual);
+            if (showBokeh) {
+                const blurVal = Math.max(0, (16 - state.aperture) * 0.7);
+                bokehOverlay.style.backdropFilter = `blur(${blurVal.toFixed(1)}px)`;
+                bokehOverlay.style.webkitBackdropFilter = `blur(${blurVal.toFixed(1)}px)`;
+                bokehOverlay.style.opacity = '1';
+            } else {
+                bokehOverlay.style.opacity = '0';
+            }
+
+            document.getElementById('hudIso').textContent = state.iso;
+            document.getElementById('hudShutter').textContent = shutterSpeeds[state.shutterIdx];
+            document.getElementById('hudEv').textContent = (state.ev > 0 ? '+' : '') + Number(state.ev).toFixed(1);
+            document.getElementById('hudAperture').textContent = Number(state.aperture).toFixed(1);
+        }
+
+        // Real-time RGB & Luma Histogram
+        function drawHistogram() {
+            if (!state.histogramOn) return;
+            const w = histCanvas.width;
+            const h = histCanvas.height;
+            histCtx.clearRect(0, 0, w, h);
+
+            const drawCurve = (color, shift, amp) => {
+                histCtx.fillStyle = color;
+                histCtx.beginPath();
+                histCtx.moveTo(0, h);
+                for (let x = 0; x <= w; x += 3) {
+                    const norm = x / w;
+                    const center = 0.5 + shift + state.ev * 0.08;
+                    const bell = Math.exp(-Math.pow((norm - center) / 0.22, 2));
+                    const wave = Math.sin(Date.now() * 0.003 + x * 0.15) * 0.1 + 0.9;
+                    const y = h - bell * wave * h * amp;
+                    histCtx.lineTo(x, y);
+                }
+                histCtx.lineTo(w, h);
+                histCtx.closePath();
+                histCtx.fill();
+            };
+
+            histCtx.globalCompositeOperation = 'screen';
+            drawCurve('rgba(239, 68, 68, 0.55)', -0.06, 0.85);
+            drawCurve('rgba(34, 197, 94, 0.55)', 0.0, 0.92);
+            drawCurve('rgba(59, 130, 246, 0.55)', 0.07, 0.78);
+            histCtx.globalCompositeOperation = 'source-over';
+            drawCurve('rgba(255, 255, 255, 0.25)', 0.0, 0.98);
+        }
+
+        function mainLoop() {
+            drawDemoViewfinder();
+            drawHistogram();
+            requestAnimationFrame(mainLoop);
+        }
+
+        // ==================== CAPTURE & GALLERY ====================
+        function capturePhoto() {
+            playShutterSound();
+            const flashEl = document.getElementById('shutterFlash');
+            flashEl.classList.remove('flash-active');
+            void flashEl.offsetWidth;
+            flashEl.classList.add('flash-active');
+
+            const source = state.useDemo ? demoCanvas : video;
+            const sw = state.useDemo ? demoCanvas.width : (video.videoWidth || 1080);
+            const sh = state.useDemo ? demoCanvas.height : (video.videoHeight || 1440);
+
+            const capCanvas = document.createElement('canvas');
+            capCanvas.width = sw;
+            capCanvas.height = sh;
+            const ctx = capCanvas.getContext('2d');
+
+            ctx.filter = getActiveFilterString();
+            const cropW = sw / state.zoom;
+            const cropH = sh / state.zoom;
+            const sx = (sw - cropW) / 2;
+            const sy = (sh - cropH) / 2;
+            ctx.drawImage(source, sx, sy, cropW, cropH, 0, 0, sw, sh);
+
+            const vig = ctx.createRadialGradient(sw/2, sh/2, sw*0.25, sw/2, sh/2, sw*0.75);
+            vig.addColorStop(0, 'rgba(0,0,0,0)');
+            vig.addColorStop(1, 'rgba(0,0,0,0.42)');
+            ctx.fillStyle = vig;
+            ctx.fillRect(0, 0, sw, sh);
+
+            const dataUrl = capCanvas.toDataURL('image/png');
+            const photoObj = {
+                url: dataUrl,
+                res: state.mode === '108mp' ? '108MP • 12000×9000' : '12MP • 4000×3000',
+                exif: `ISO ${state.iso} | ${shutterSpeeds[state.shutterIdx]} | f/${state.aperture} | 24mm`,
+                tag: state.rawOn ? 'RAW DNG' : (state.mode === 'portrait' ? 'AI Bokeh' : (state.hdrOn ? 'AI HDR' : '108MP'))
+            };
+
+            state.photos.unshift(photoObj);
+            state.activePhotoIndex = 0;
+
+            const thumb = document.getElementById('galleryThumb');
+            thumb.src = dataUrl;
+            thumb.classList.remove('hidden');
+            document.getElementById('galleryThumbIcon').classList.add('hidden');
+            showToast(state.mode === '108mp' ? '108MP Ultra-HD ඡායාරූපය සුරකින ලදී!' : 'ඡායාරූපය ගැලරියට එක් කරන ලදී!');
+        }
+
+        function triggerShutter() {
+            if (state.timerSec > 0) {
+                let left = state.timerSec;
+                const overlay = document.getElementById('timerOverlay');
+                const num = document.getElementById('timerNumber');
+                overlay.classList.remove('hidden');
+                num.textContent = left;
+                const iv = setInterval(() => {
+                    left--;
+                    if (left <= 0) {
+                        clearInterval(iv);
+                        overlay.classList.add('hidden');
+                        capturePhoto();
+                    } else {
+                        num.textContent = left;
+                    }
+                }, 1000);
+            } else {
+                capturePhoto();
+            }
+        }
+
+        function renderEditorPhoto() {
+            const canvas = document.getElementById('editorCanvas');
+            const ctx = canvas.getContext('2d');
+            if (state.photos.length === 0 || state.activePhotoIndex < 0) {
+                canvas.classList.add('hidden');
+                document.getElementById('noPhotosMsg').classList.remove('hidden');
+                document.getElementById('exifBar').classList.add('hidden');
+                document.getElementById('editorControls').classList.add('hidden');
+                return;
+            }
+            const photo = state.photos[state.activePhotoIndex];
+            canvas.classList.remove('hidden');
+            document.getElementById('noPhotosMsg').classList.add('hidden');
+            document.getElementById('exifBar').classList.remove('hidden');
+            document.getElementById('editorControls').classList.remove('hidden');
+
+            document.getElementById('exifRes').textContent = photo.res;
+            document.getElementById('exifParams').textContent = photo.exif;
+            document.getElementById('exifTag').textContent = photo.tag;
+
+            const img = new Image();
+            img.onload = () => {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                const f = state.editorFilters;
+                ctx.filter = `brightness(${f.brightness}%) contrast(${f.contrast}%) saturate(${f.saturate}%) sepia(${f.warmth}%)`;
+                ctx.drawImage(img, 0, 0);
+            };
+            img.src = photo.url;
+        }
+
+        // ==================== EVENT LISTENERS ====================
+        document.getElementById('shutterBtn').addEventListener('click', triggerShutter);
+
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.mode-btn').forEach(b => {
+                    b.classList.remove('text-accent', 'font-bold', 'border-b-2', 'border-accent');
+                    b.classList.add('text-white/50');
+                });
+                btn.classList.remove('text-white/50');
+                btn.classList.add('text-accent', 'font-bold', 'border-b-2', 'border-accent');
+                state.mode = btn.dataset.mode;
+                document.getElementById('proDrawer').classList.toggle('hidden', state.mode !== 'pro');
+                document.getElementById('portraitApertureBar').classList.toggle('hidden', state.mode !== 'portrait');
+                document.getElementById('resBadgeText').textContent = (state.mode === '108mp' ? '108MP' : state.mode.toUpperCase()) + ' • ' + state.ratio;
+                applyViewfinderStyles();
+            });
+        });
+
+        document.querySelectorAll('.zoom-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.zoom-btn').forEach(b => { b.classList.remove('bg-accent', 'text-black'); b.classList.add('text-white/80'); });
+                btn.classList.add('bg-accent', 'text-black');
+                state.zoom = parseFloat(btn.dataset.zoom);
+                applyViewfinderStyles();
+            });
+        });
+
+        viewfinderFrame.addEventListener('click', (e) => {
+            if (e.target.closest('button') || e.target.closest('input')) return;
+            const rect = viewfinderFrame.getBoundingClientRect();
+            focusReticle.style.left = (e.clientX - rect.left) + 'px';
+            focusReticle.style.top = (e.clientY - rect.top) + 'px';
+            focusReticle.classList.remove('hidden', 'focus-animate');
+            void focusReticle.offsetWidth;
+            focusReticle.classList.add('focus-animate');
+            clearTimeout(window._focusTimer);
+            window._focusTimer = setTimeout(() => focusReticle.classList.add('hidden'), 3200);
+        });
+
+        document.getElementById('quickEvSlider').addEventListener('input', (e) => {
+            state.ev = parseFloat(e.target.value);
+            document.getElementById('evSlider').value = state.ev;
+            document.getElementById('evVal').textContent = (state.ev > 0 ? '+' : '') + state.ev.toFixed(1);
+            applyViewfinderStyles();
+        });
+
+        document.getElementById('flashBtn').addEventListener('click', () => {
+            state.flashMode = (state.flashMode + 1) % 4;
+            const icons = ['ph-lightning-slash', 'ph-lightning', 'ph-lightning-a', 'ph-flashlight'];
+            const labels = ['Flash: Off', 'Flash: On', 'Flash: Auto', 'Flash: Torch'];
+            document.getElementById('flashIcon').className = `ph ${icons[state.flashMode]} text-base ${state.flashMode ? 'text-accent' : ''}`;
+            showToast(labels[state.flashMode]);
+        });
+
+        document.getElementById('hdrBtn').addEventListener('click', (e) => {
+            state.hdrOn = !state.hdrOn;
+            e.currentTarget.classList.toggle('border-accent/50', state.hdrOn);
+            e.currentTarget.classList.toggle('text-accent', state.hdrOn);
+            e.currentTarget.classList.toggle('text-white/50', !state.hdrOn);
+            showToast(state.hdrOn ? 'AI HDR සක්‍රීයයි' : 'HDR අක්‍රීයයි');
+            applyViewfinderStyles();
+        });
+
+        document.getElementById('rawBtn').addEventListener('click', (e) => {
+            state.rawOn = !state.rawOn;
+            e.currentTarget.classList.toggle('border-accent/50', state.rawOn);
+            e.currentTarget.classList.toggle('text-accent', state.rawOn);
+            e.currentTarget.classList.toggle('text-white/60', !state.rawOn);
+            showToast(state.rawOn ? 'RAW මාදිලිය සක්‍රීයයි' : 'RAW අක්‍රීයයි');
+            applyViewfinderStyles();
+        });
+
+        document.getElementById('aiBtn').addEventListener('click', (e) => {
+            state.aiOn = !state.aiOn;
+            e.currentTarget.classList.toggle('opacity-40', !state.aiOn);
+            document.getElementById('aiSceneBadge').classList.toggle('hidden', !state.aiOn);
+            showToast(state.aiOn ? 'AI Scene Optimizer සක්‍රීයයි' : 'AI අක්‍රීයයි');
+            applyViewfinderStyles();
+        });
+
+        document.getElementById('aiSceneBadge').addEventListener('click', () => {
+            currentSceneIdx = (currentSceneIdx + 1) % aiScenes.length;
+            const sc = aiScenes[currentSceneIdx];
+            document.getElementById('aiSceneText').textContent = sc.name;
+            document.getElementById('aiSceneIcon').className = `ph-fill ${sc.icon} text-accentBlue text-xs`;
+            applyViewfinderStyles();
+            showToast(`${sc.name} තෝරාගන්නා ලදී`);
+        });
+
+        document.getElementById('timerBtn').addEventListener('click', () => {
+            const opts = [0, 3, 5, 10];
+            state.timerSec = opts[(opts.indexOf(state.timerSec) + 1) % opts.length];
+            const badge = document.getElementById('timerBadge');
+            if (state.timerSec === 0) badge.classList.add('hidden');
+            else { badge.textContent = state.timerSec + 's'; badge.classList.remove('hidden'); }
+            showToast(state.timerSec === 0 ? 'Timer: Off' : `Timer: ${state.timerSec}s`);
+        });
+
+        document.getElementById('gridBtn').addEventListener('click', () => {
+            state.gridMode = (state.gridMode + 1) % 4;
+            document.getElementById('gridSvg').classList.toggle('hidden', state.gridMode === 0);
+            document.getElementById('gridThirds').classList.toggle('hidden', state.gridMode !== 1);
+            document.getElementById('gridGolden').classList.toggle('hidden', state.gridMode !== 2);
+            document.getElementById('levelIndicator').classList.toggle('hidden', state.gridMode !== 3);
+            showToast(['Grid: Off', 'Rule of Thirds', 'Golden Ratio', 'Horizon Level'][state.gridMode]);
+        });
+
+        document.getElementById('aiPanelToggleBtn').addEventListener('click', () => {
+            document.getElementById('aiDrawer').classList.toggle('hidden');
+        });
+        document.getElementById('closeAiDrawer').addEventListener('click', () => {
+            document.getElementById('aiDrawer').classList.add('hidden');
+        });
+
+        document.querySelectorAll('.ratio-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.ratio-btn').forEach(b => { b.classList.remove('bg-accent', 'text-black', 'font-bold'); b.classList.add('bg-white/10', 'text-white'); });
+                btn.classList.add('bg-accent', 'text-black', 'font-bold');
+                state.ratio = btn.dataset.ratio;
+                document.getElementById('resBadgeText').textContent = (state.mode === '108mp' ? '108MP' : state.mode.toUpperCase()) + ' • ' + state.ratio;
+                if (state.ratio === '1:1') viewfinderFrame.style.aspectRatio = '1/1';
+                else if (state.ratio === '4:3') viewfinderFrame.style.aspectRatio = '3/4';
+                else if (state.ratio === '16:9') viewfinderFrame.style.aspectRatio = '9/16';
+                else viewfinderFrame.style.aspectRatio = 'auto';
+            });
+        });
+
+        document.getElementById('toggleBokeh').addEventListener('change', (e) => {
+            state.bokehManual = e.target.checked;
+            applyViewfinderStyles();
+        });
+        document.getElementById('toggleHistogram').addEventListener('change', (e) => {
+            state.histogramOn = e.target.checked;
+            document.getElementById('histogramBox').classList.toggle('hidden', !state.histogramOn);
+        });
+
+        document.getElementById('isoSlider').addEventListener('input', (e) => { state.iso = e.target.value; document.getElementById('isoVal').textContent = state.iso; applyViewfinderStyles(); });
+        document.getElementById('shutterSlider').addEventListener('input', (e) => { state.shutterIdx = parseInt(e.target.value); document.getElementById('shutterVal').textContent = shutterSpeeds[state.shutterIdx]; applyViewfinderStyles(); });
+        document.getElementById('evSlider').addEventListener('input', (e) => { state.ev = parseFloat(e.target.value); document.getElementById('evVal').textContent = (state.ev > 0 ? '+' : '') + state.ev.toFixed(1); applyViewfinderStyles(); });
+        document.getElementById('focusSlider').addEventListener('input', (e) => { state.focus = parseInt(e.target.value); document.getElementById('focusVal').textContent = Math.abs(state.focus - 50) < 6 ? 'Auto' : (state.focus + '%'); applyViewfinderStyles(); });
+        document.getElementById('apertureSlider').addEventListener('input', (e) => { state.aperture = parseFloat(e.target.value); document.getElementById('apertureVal').textContent = 'f/' + state.aperture.toFixed(1); applyViewfinderStyles(); });
+        document.getElementById('wbSlider').addEventListener('input', (e) => { state.wb = parseInt(e.target.value); document.getElementById('wbVal').textContent = `${state.wb}K`; applyViewfinderStyles(); });
+        document.querySelectorAll('.wb-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.wb-btn').forEach(b => { b.classList.remove('bg-accent', 'text-black'); b.classList.add('bg-white/10'); });
+                btn.classList.add('bg-accent', 'text-black');
+                state.wb = parseInt(btn.dataset.wb);
+                document.getElementById('wbSlider').value = state.wb;
+                document.getElementById('wbVal').textContent = `${btn.textContent} (${state.wb}K)`;
+                applyViewfinderStyles();
+            });
+        });
+
+        document.getElementById('proResetBtn').addEventListener('click', () => {
+            state.iso = 100; state.shutterIdx = 5; state.ev = 0; state.wb = 5500; state.focus = 50;
+            document.getElementById('isoSlider').value = 100; document.getElementById('isoVal').textContent = '100';
+            document.getElementById('shutterSlider').value = 5; document.getElementById('shutterVal').textContent = '1/250s';
+            document.getElementById('evSlider').value = 0; document.getElementById('evVal').textContent = '0.0';
+            document.getElementById('wbSlider').value = 5500; document.getElementById('wbVal').textContent = 'Auto (5500K)';
+            document.getElementById('focusSlider').value = 50; document.getElementById('focusVal').textContent = 'Auto';
+            applyViewfinderStyles();
+        });
+
+        document.getElementById('switchCamBtn').addEventListener('click', () => {
+            state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+            startCamera();
+        });
+
+        document.getElementById('openGalleryBtn').addEventListener('click', () => {
+            document.getElementById('galleryModal').classList.remove('hidden');
+            renderEditorPhoto();
+        });
+        document.getElementById('closeGalleryBtn').addEventListener('click', () => {
+            document.getElementById('galleryModal').classList.add('hidden');
+        });
+
+        document.getElementById('aiEnhanceBtn').addEventListener('click', () => {
+            state.editorFilters = { brightness: 108, contrast: 118, saturate: 122, warmth: 5 };
+            updateEditorSliders(); renderEditorPhoto(); showToast('AI Enhance යොදන ලදී');
+        });
+        document.getElementById('aiRestoreBtn').addEventListener('click', () => {
+            state.editorFilters = { brightness: 105, contrast: 112, saturate: 105, warmth: 0 };
+            updateEditorSliders(); renderEditorPhoto(); showToast('AI Restore යොදන ලදී');
+        });
+        document.getElementById('aiColorizeBtn').addEventListener('click', () => {
+            state.editorFilters = { brightness: 102, contrast: 110, saturate: 155, warmth: 12 };
+            updateEditorSliders(); renderEditorPhoto(); showToast('AI Colorize යොදන ලදී');
+        });
+
+        function updateEditorSliders() {
+            const f = state.editorFilters;
+            document.getElementById('edBright').value = f.brightness;
+            document.getElementById('edContrast').value = f.contrast;
+            document.getElementById('edSat').value = f.saturate;
+            document.getElementById('edWarm').value = f.warmth;
+            document.getElementById('edBrightVal').textContent = f.brightness + '%';
+            document.getElementById('edContrastVal').textContent = f.contrast + '%';
+            document.getElementById('edSatVal').textContent = f.saturate + '%';
+            document.getElementById('edWarmVal').textContent = f.warmth + '%';
+        }
+
+        ['edBright', 'edContrast', 'edSat', 'edWarm'].forEach(id => {
+            document.getElementById(id).addEventListener('input', (e) => {
+                if (id === 'edBright') state.editorFilters.brightness = e.target.value;
+                if (id === 'edContrast') state.editorFilters.contrast = e.target.value;
+                if (id === 'edSat') state.editorFilters.saturate = e.target.value;
+                if (id === 'edWarm') state.editorFilters.warmth = e.target.value;
+                updateEditorSliders();
+                renderEditorPhoto();
+            });
+        });
+
+        document.getElementById('downloadPhotoBtn').addEventListener('click', () => {
+            if (state.photos.length === 0) return;
+            const canvas = document.getElementById('editorCanvas');
+            const link = document.createElement('a');
+            link.download = `Lumina_108MP_${Date.now()}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast('PNG ඡායාරූපය බාගත වෙමින් පවතී...');
+        });
+
+        window.onload = () => {
+            initPWA();
+            updateNetworkBadge();
+            startCamera();
+            applyViewfinderStyles();
+            mainLoop();
+        };
+    </script>
+</body>
+</html>
